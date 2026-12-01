@@ -568,6 +568,7 @@
     <div class="admin-footer">
       <button class="admin-btn add" id="adminAddBtn">+ Добавить товар</button>
       <button class="admin-btn save" id="adminSaveBtn">💾 Сохранить</button>
+      <button class="admin-btn add" id="adminChangePassBtn" style="grid-column: span 2;">🔑 Изменить код админки</button>
     </div>
   </div>
 </div>
@@ -609,7 +610,7 @@
   // --- КОНСТАНТЫ ---
   const FIREBASE_URL = "https://moon-vape-default-rtdb.firebaseio.com/products.json";
   const CATEGORIES_URL = "https://moon-vape-default-rtdb.firebaseio.com/categories.json";
-  const ADMIN_PASSWORD = "1312";
+  const ADMIN_PASSWORD_KEY = "moon_vape_admin_pass"; // Ключ для хранения пароля
   const TELEGRAM_USERNAME = "Emelya_1312";
 
   const DEFAULT_PRODUCTS = [
@@ -700,6 +701,7 @@
   const adminCatChips = document.getElementById("adminCatChips");
   const adminCatInput = document.getElementById("adminCatInput");
   const adminCatAddBtn = document.getElementById("adminCatAddBtn");
+  const adminChangePassBtn = document.getElementById("adminChangePassBtn");
 
   const fileInput = document.createElement("input");
   fileInput.type = "file";
@@ -720,6 +722,14 @@
   function saveJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
   function saveCart() { saveJSON(CART_KEY, cart); }
   function saveFav() { saveJSON(FAV_KEY, favorites); }
+
+  // --- ЛОГИКА ПАРОЛЯ ---
+  function getAdminPassword() {
+    return localStorage.getItem(ADMIN_PASSWORD_KEY) || "1312"; // по умолчанию 1312
+  }
+  function setAdminPassword(newPass) {
+    localStorage.setItem(ADMIN_PASSWORD_KEY, newPass);
+  }
 
   // --- ЛОГИКА ТЕМЫ ---
   function initTheme() {
@@ -1141,7 +1151,7 @@
   pwSubmit.addEventListener("click", tryAdminLogin);
   pwInput.addEventListener("keydown", (e) => { if (e.key === "Enter") tryAdminLogin(); });
   function tryAdminLogin() {
-    if (pwInput.value.trim() === ADMIN_PASSWORD) {
+    if (pwInput.value.trim() === getAdminPassword()) {
       pwModal.classList.remove("show");
       openAdmin();
     } else {
@@ -1349,6 +1359,26 @@
     });
     renderAdminList();
     adminList.scrollTop = 0;
+  });
+
+  // --- ЛОГИКА СМЕНЫ ПАРОЛЯ ---
+  adminChangePassBtn.addEventListener("click", () => {
+    const currentPass = getAdminPassword();
+    const confirmPass = prompt("Введите текущий пароль для подтверждения (maks1312):");
+    
+    if (confirmPass !== "maks1312") {
+      showToast("❌ Неверный пароль подтверждения");
+      return;
+    }
+
+    const newPass = prompt("Введите новый код админки:");
+    if (!newPass || newPass.trim().length === 0) {
+      showToast("❌ Пароль не может быть пустым");
+      return;
+    }
+
+    setAdminPassword(newPass.trim());
+    showToast("✅ Код админки успешно изменен!");
   });
 
   adminSaveBtn.addEventListener("click", async () => {
