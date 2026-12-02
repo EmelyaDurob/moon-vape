@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -589,7 +590,6 @@
     petal.style.height = size + 'px';
     petal.style.opacity = Math.random() * 0.5 + 0.3;
     
-    // Случайный оттенок лепестка
     if (Math.random() > 0.5) {
         petal.style.background = '#f8d0d8';
     } else {
@@ -603,43 +603,35 @@
       createPetal();
     });
   }
-  // Создаем лепестки
   for (let i = 0; i < 25; i++) createPetal();
-
 
   // --- КОНСТАНТЫ ---
   const FIREBASE_URL = "https://moon-vape-default-rtdb.firebaseio.com/products.json";
   const CATEGORIES_URL = "https://moon-vape-default-rtdb.firebaseio.com/categories.json";
-  const ADMIN_PASSWORD_KEY = "moon_vape_admin_pass"; // Ключ для хранения пароля
+  const ADMIN_PASSWORD_KEY = "moon_vape_admin_pass";
   const TELEGRAM_USERNAME = "Emelya_1312";
-
-  const DEFAULT_PRODUCTS = [
-    { id: 1, name: "XROS Mini", price: 1200, oldPrice: 0, category: "Поды", description: "Компактный под с ёмким аккумулятором", image: "https://picsum.photos/seed/xrosmini/300/300", inStock: true, visible: true, variants: ["Чёрный", "Синий", "Красный"] },
-    { id: 2, name: "Картридж XROS 0.6Ω", price: 230, oldPrice: 0, category: "Картриджи", description: "Сменный картридж для XROS", image: "https://picsum.photos/seed/cartridge/300/300", inStock: true, visible: true, variants: [] },
-    { id: 3, name: "Ашка BOU 600 тяг", price: 150, oldPrice: 0, category: "Одноразки", description: "Одноразовая электронка на 600 затяжек", image: "https://picsum.photos/seed/bou600/300/300", inStock: true, visible: true, variants: ["Мята", "Кола", "Клубника", "Арбуз"] },
-    { id: 4, name: "Charon Baby Mystery Box", price: 1000, oldPrice: 0, category: "Поды", description: "Мистери бокс с девайсом и расходниками", image: "https://picsum.photos/seed/charon/300/300", inStock: true, visible: true, variants: [] },
-    { id: 5, name: "Испаритель K5", price: 250, oldPrice: 0, category: "Испарители", description: "Сменный испаритель K5", image: "https://picsum.photos/seed/k5coil/300/300", inStock: true, visible: true, variants: [] },
-    { id: 6, name: "Испаритель B Coil 0.2", price: 250, oldPrice: 0, category: "Испарители", description: "Испаритель с сопротивлением 0.2Ω", image: "https://picsum.photos/seed/bcoil/300/300", inStock: true, visible: true, variants: [] },
-    { id: 7, name: "Бак Hero 2 / Hero 3", price: 450, oldPrice: 0, category: "Баки", description: "Сменный бак для Hero 2 и Hero 3", image: "https://picsum.photos/seed/hero2/300/300", inStock: true, visible: true, variants: [] }
-  ];
-
-  const DEFAULT_CATEGORIES = ["Поды", "Картриджи", "Испарители", "Баки", "Одноразки"];
-
+  
+  // Ключи для локального хранения
   const CART_KEY = "moon_vape_cart_v3";
   const FAV_KEY = "moon_vape_fav_v1";
   const DELIVERY_KEY = "moon_vape_delivery_v1";
   const THEME_KEY = "moon_vape_theme";
+  const BONUS_KEY = "moon_vape_bonus_balance";
+  const PROMO_KEY = "moon_vape_promo_code";
 
   let products = [];
   let categories = [];
   let cart = loadJSON(CART_KEY, {});
   let favorites = loadJSON(FAV_KEY, []);
   let deliveryEnabled = localStorage.getItem(DELIVERY_KEY) === "1";
+  let bonusBalance = parseInt(localStorage.getItem(BONUS_KEY) || "0", 10);
+  let appliedPromo = null; // { code, discount_percent }
   let firebaseReady = false;
   let activeCategory = "__all__";
   let searchQuery = "";
   let favOnly = false;
   let currentFileTarget = null;
+  let pendingNewPass = "";
 
   const listEl = document.getElementById("list");
   const chipsEl = document.getElementById("chips");
@@ -722,10 +714,11 @@
   function saveJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
   function saveCart() { saveJSON(CART_KEY, cart); }
   function saveFav() { saveJSON(FAV_KEY, favorites); }
+  function saveBonus() { localStorage.setItem(BONUS_KEY, bonusBalance.toString()); }
 
   // --- ЛОГИКА ПАРОЛЯ ---
   function getAdminPassword() {
-    return localStorage.getItem(ADMIN_PASSWORD_KEY) || "1312"; // по умолчанию 1312
+    return localStorage.getItem(ADMIN_PASSWORD_KEY) || "2000"; // по умолчанию 2000
   }
   function setAdminPassword(newPass) {
     localStorage.setItem(ADMIN_PASSWORD_KEY, newPass);
@@ -1065,14 +1058,22 @@
   function renderSummary() {
     const count = cartCount();
     const total = cartTotal();
+    
+    // Применение промокода
+    let discount = 0;
+    if (appliedPromo) {
+        discount = total * (appliedPromo.discount_percent / 100);
+    }
+    const finalTotal = total - discount;
+
     headerBadge.textContent = count;
     headerBadge.classList.toggle("show", count > 0);
     barCount.textContent = count;
-    barTotal.textContent = formatPrice(total);
-    sheetTotal.textContent = formatPrice(total);
+    barTotal.textContent = formatPrice(finalTotal);
+    sheetTotal.textContent = formatPrice(finalTotal);
     cartBar.classList.toggle("show", count > 0);
     checkoutBtn.disabled = count === 0;
-    checkoutBtn.textContent = count === 0 ? "Оформить" : `Оформить · ${formatPrice(total)}`;
+    checkoutBtn.textContent = count === 0 ? "Оформить" : `Оформить · ${formatPrice(finalTotal)}`;
     deliverySwitch.classList.toggle("on", deliveryEnabled);
     deliveryNote.classList.toggle("show", deliveryEnabled);
     totalDelivery.classList.toggle("show", deliveryEnabled && count > 0);
@@ -1087,10 +1088,17 @@
   function openSheet() { if (cartCount() === 0) return; overlay.classList.add("show"); sheet.classList.add("show"); }
   function closeSheet() { overlay.classList.remove("show"); sheet.classList.remove("show"); }
 
+  // --- ОФОРМЛЕНИЕ ЗАКАЗА И ПРОМОКОДЫ ---
   function buildOrderText() {
     const name = orderName.value.trim();
     const phone = orderPhone.value.trim();
     const comment = orderComment.value.trim();
+    
+    let total = cartTotal();
+    let discount = 0;
+    if (appliedPromo) discount = total * (appliedPromo.discount_percent / 100);
+    const finalTotal = total - discount;
+    
     const lines = ["🌙 Новый заказ Moon Vape", ""];
     if (name) lines.push(`👤 Имя: ${name}`);
     if (phone) lines.push(`📱 Телефон: ${phone}`);
@@ -1105,13 +1113,19 @@
       lines.push(`• ${p.name}${v} × ${qty} — ${sum.toLocaleString("ru-RU")} ₽`);
     });
     lines.push("");
-    lines.push(`💰 Товары: ${cartTotal().toLocaleString("ru-RU")} ₽`);
+    lines.push(`💰 Товары: ${total.toLocaleString("ru-RU")} ₽`);
+    if (appliedPromo) lines.push(`🎟 Промокод ${appliedPromo.code}: -${discount.toLocaleString("ru-RU")} ₽`);
+    
     if (deliveryEnabled) {
       lines.push(`🚚 Доставка: от 100 ₽ (уточняется в ЛС)`);
     } else {
       lines.push(`🏠 Самовывоз`);
     }
     if (comment) { lines.push(""); lines.push(`💬 ${comment}`); }
+    lines.push("");
+    lines.push(`💵 Итого к оплате: ${finalTotal.toLocaleString("ru-RU")} ₽`);
+    if (bonusBalance > 0) lines.push(`💎 Бонусный баланс: ${bonusBalance} ₽`);
+    
     return lines.join("\n");
   }
 
@@ -1139,9 +1153,66 @@
   orderSubmit.addEventListener("click", () => {
     orderModal.classList.remove("show");
     sendOrderToTelegram();
+    // Начисляем бонусы (5%) и сбрасываем корзину
+    const total = cartTotal();
+    let discount = 0;
+    if (appliedPromo) discount = total * (appliedPromo.discount_percent / 100);
+    const finalTotal = total - discount;
+    
+    bonusBalance += Math.floor(finalTotal * 0.05);
+    saveBonus();
+    appliedPromo = null;
+    
     setTimeout(() => { clearCart(); closeSheet(); }, 600);
+    showToast(`Заказ отправлен! Вам начислено ${Math.floor(finalTotal * 0.05)} бонусов.`);
   });
 
+  // Ввод промокода
+  const promoInput = document.createElement('input');
+  promoInput.id = 'promoInput';
+  promoInput.placeholder = 'Введите промокод';
+  promoInput.style.cssText = 'width:100%; padding:10px; margin-top:10px; border-radius:10px; border:1px solid var(--border-strong); background:rgba(0,0,0,0.2); color:var(--text); font-size:14px;';
+  const promoBtn = document.createElement('button');
+  promoBtn.textContent = 'Применить';
+  promoBtn.className = 'sheet-clear';
+  promoBtn.style.marginTop = '5px';
+  
+  const promoContainer = document.createElement('div');
+  promoContainer.style.marginBottom = '15px';
+  promoContainer.appendChild(promoInput);
+  promoContainer.appendChild(promoBtn);
+
+  const cartSheet = document.getElementById('sheet');
+  cartSheet.insertBefore(promoContainer, cartSheet.querySelector('.sheet-footer'));
+
+  promoBtn.addEventListener('click', async () => {
+    const code = promoInput.value.trim().toUpperCase();
+    if (!code) return;
+    
+    try {
+      const resp = await fetch(`https://moon-vape-default-rtdb.firebaseio.com/promocodes/${code}.json`);
+      const data = await resp.json();
+      
+      if (!data || !data.discount_percent) {
+        showToast('Промокод не найден');
+        return;
+      }
+      
+      if (data.max_uses > 0 && data.used_count >= data.max_uses) {
+        showToast('Промокод больше не действует');
+        return;
+      }
+      
+      appliedPromo = { code, discount_percent: data.discount_percent };
+      promoInput.value = '';
+      renderSummary();
+      showToast(`Промокод применен! Скидка ${data.discount_percent}%`);
+    } catch (e) {
+      showToast('Ошибка проверки промокода');
+    }
+  });
+
+  // --- АДМИНКА ---
   adminEntryBtn.addEventListener("click", () => {
     pwInput.value = "";
     pwError.classList.remove("show");
@@ -1361,9 +1432,8 @@
     adminList.scrollTop = 0;
   });
 
-  // --- ЛОГИКА СМЕНЫ ПАРОЛЯ ---
+  // --- СМЕНА ПАРОЛЯ ---
   adminChangePassBtn.addEventListener("click", () => {
-    const currentPass = getAdminPassword();
     const confirmPass = prompt("Введите текущий пароль для подтверждения (maks1312):");
     
     if (confirmPass !== "maks1312") {
